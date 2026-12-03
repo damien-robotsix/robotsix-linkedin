@@ -129,6 +129,26 @@ def _refresh_settings() -> None:
         setattr(settings, name, getattr(fresh, name))
 
 
+def _commit_config(
+    operation: Callable[[], tuple[dict[str, Any], list[str], int]],
+) -> dict[str, Any]:
+    """Run a config mutation and return the shared write response contract.
+
+    Executes ``operation`` (an ``apply_update``/``rollback`` wrapper), maps
+    ``InvalidConfigError`` to a 400 response, refreshes the live
+    ``settings`` singleton, and builds the ``{"status", "version",
+    "changed_keys"}`` body shared by ``PUT /config`` and ``POST
+    /config/rollback``. Keeping this glue in one place means a change to the
+    error mapping or the response shape is applied to both endpoints.
+    """
+    try:
+        _result, changed_keys, version = operation()
+    except InvalidConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _refresh_settings()
+    return {"status": "ok", "version": version, "changed_keys": changed_keys}
+
+
 @app.put("/config", tags=["config"])
 async def put_config(body: _ConfigUpdate) -> dict[str, Any]:
     """Update configuration and persist to the config file.
@@ -139,12 +159,7 @@ async def put_config(body: _ConfigUpdate) -> dict[str, Any]:
     new config version.
     """
     updates = body.model_dump(exclude_none=True)
-    try:
-        _merged, changed_keys, version = apply_update(Settings, updates)
-    except InvalidConfigError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    _refresh_settings()
-    return {"status": "ok", "version": version, "changed_keys": changed_keys}
+    return _commit_config(lambda: apply_update(Settings, updates))
 
 
 @app.get("/config/versions", tags=["config"])
@@ -169,12 +184,7 @@ async def rollback_config(body: _RollbackRequest) -> dict[str, Any]:
     match the target version. Secrets are carried forward from the live
     config, never restored from history.
     """
-    try:
-        _restored, changed_keys, version = rollback(Settings, body.version)
-    except InvalidConfigError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    _refresh_settings()
-    return {"status": "ok", "version": version, "changed_keys": changed_keys}
+    return _commit_config(lambda: rollback(Settings, body.version))
 
 
 @app.get("/config/schema", tags=["config"])
