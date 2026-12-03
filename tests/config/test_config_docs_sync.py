@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from linkedin_service.app import _ConfigUpdate
+from linkedin_service.config import config_schema_json
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = REPO_ROOT / "config" / "config.schema.json"
@@ -77,6 +78,27 @@ def _diff_message(document: str, actual: list[str], expected: list[str]) -> str:
 def test_schema_has_config_fields() -> None:
     """Guard against a vacuous schema making the sync checks pass trivially."""
     assert len(_schema_field_keys()) > 0
+
+
+def test_schema_matches_settings_model() -> None:
+    """Guard schema.json itself against drift from the Settings model.
+
+    schema.json is the canonical reference every other sync test verifies
+    against, so nothing may silently add a key to Settings without also
+    regenerating it. Re-generating via config_schema_json() is the ground
+    truth: the shipped file must carry exactly the model's key set.
+    """
+    regenerated: dict[str, Any] = json.loads(config_schema_json())
+    actual = sorted(regenerated["properties"])
+    expected = _schema_field_keys()
+    assert actual == expected, _diff_message(
+        "config/config.schema.json (regenerated vs shipped)", actual, expected
+    )
+
+
+def test_schema_file_is_byte_identical_to_generated() -> None:
+    """Guard against field-level changes (defaults, titles, writeOnly) to the schema."""
+    assert SCHEMA.read_text(encoding="utf-8") == config_schema_json()
 
 
 def test_readme_config_fields_table_matches_schema() -> None:
