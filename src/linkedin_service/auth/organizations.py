@@ -15,11 +15,9 @@ from __future__ import annotations
 
 from typing import Any
 
-import httpx
-
 from ..config import settings
 from .org import _org_auth_headers
-from .tokens import API_BASE, _retry_send
+from .tokens import API_BASE, _request
 
 ORG_READ_SCOPES = frozenset({"r_organization_social", "rw_organization_admin"})
 
@@ -114,14 +112,12 @@ async def list_organizations() -> dict[str, Any]:
         "role": "ADMINISTRATOR",
         "projection": "(elements*(organization~(id,localizedName,vanityName,logoV2)))",
     }
-    async with httpx.AsyncClient() as client:
-        resp = await _retry_send(
-            client,
-            "GET",
-            f"{API_BASE}/organizationAcls",
-            params=params,
-            headers=_org_auth_headers(),
-        )
+    resp = await _request(
+        "GET",
+        f"{API_BASE}/organizationAcls",
+        params=params,
+        headers=_org_auth_headers(),
+    )
     data: dict[str, Any] = resp.json()
     companies: list[dict[str, Any]] = []
     for element in data.get("elements") or []:
@@ -141,14 +137,12 @@ async def get_organization(organization_id: str) -> dict[str, Any]:
     """Fetch a single Company Page's details by LinkedIn organization id."""
     _require_org_scope()
     params = {"projection": "(id,localizedName,vanityName,logoV2)"}
-    async with httpx.AsyncClient() as client:
-        resp = await _retry_send(
-            client,
-            "GET",
-            f"{API_BASE}/organizations/{organization_id}",
-            params=params,
-            headers=_org_auth_headers(),
-        )
+    resp = await _request(
+        "GET",
+        f"{API_BASE}/organizations/{organization_id}",
+        params=params,
+        headers=_org_auth_headers(),
+    )
     org: dict[str, Any] = resp.json()
     return {
         "id": org.get("id"),

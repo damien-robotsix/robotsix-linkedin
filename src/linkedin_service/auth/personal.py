@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import httpx
-
 from ..config import settings
 from .tokens import (
     API_BASE,
@@ -14,7 +12,7 @@ from .tokens import (
     _build_app_authorize_url,
     _exchange_app_code,
     _refresh_app_access_token,
-    _retry_send,
+    _request,
     _validate_app_redirect_uri,
     tokens,
 )
@@ -81,8 +79,7 @@ def _auth_headers() -> dict[str, str]:
 
 async def get_profile() -> dict[str, Any]:
     """Fetch the authenticated member's profile (OpenID Connect userinfo)."""
-    async with httpx.AsyncClient() as client:
-        resp = await _retry_send(client, "GET", f"{API_BASE}/userinfo", headers=_auth_headers())
+    resp = await _request("GET", f"{API_BASE}/userinfo", headers=_auth_headers())
     result: dict[str, Any] = resp.json()
     return result
 
@@ -107,14 +104,12 @@ async def share_content(text: str, visibility: str = "PUBLIC") -> dict[str, Any]
         },
         "visibility": {"com.linkedin.ugc.MemberNetworkVisibility": visibility},
     }
-    async with httpx.AsyncClient() as client:
-        resp = await _retry_send(
-            client,
-            "POST",
-            f"{API_BASE}/ugcPosts",
-            json=payload,
-            headers=_auth_headers(),
-        )
+    resp = await _request(
+        "POST",
+        f"{API_BASE}/ugcPosts",
+        json=payload,
+        headers=_auth_headers(),
+    )
     # LinkedIn returns the created post URN in the X-RestLi-Id header; the
     # body may also carry an "id". Prefer the header, fall back to the body.
     body: dict[str, Any] = {}

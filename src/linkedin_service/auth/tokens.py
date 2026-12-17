@@ -71,6 +71,17 @@ async def _retry_send(
         raise LinkedInAPIError(exc.response.status_code, exc.response.text) from exc
 
 
+async def _request(method: str, url: str, **kwargs: Any) -> httpx.Response:
+    """Send a request with retries behind the standard client lifecycle.
+
+    Encapsulates opening/closing an ``httpx.AsyncClient`` and delegating to
+    :func:`_retry_send`, so call sites do not each spin up their own client.
+    Callers decode ``.json()`` (or read headers) from the returned response.
+    """
+    async with httpx.AsyncClient() as client:
+        return await _retry_send(client, method, url, **kwargs)
+
+
 def _secure_store(path: str | None) -> SecureTokenStore[dict[str, Any]]:
     """Return the shared secure on-disk store for a persisted-token dict.
 
