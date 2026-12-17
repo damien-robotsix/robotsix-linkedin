@@ -14,6 +14,22 @@ async def test_me_without_auth_returns_401(client):
 
 
 @pytest.mark.asyncio
+async def test_me_returns_profile(client, monkeypatch):
+    """With a member token and a successful API call, /me returns the profile."""
+    import linkedin_service.auth as auth_mod
+
+    auth_mod.tokens.access_token = "member-token"
+
+    async def fake_get_profile():
+        return {"sub": "member-1", "firstName": "A", "lastName": "B"}
+
+    monkeypatch.setattr(auth_mod, "get_profile", fake_get_profile)
+    resp = await client.get("/me")
+    assert resp.status_code == 200
+    assert resp.json() == {"sub": "member-1", "firstName": "A", "lastName": "B"}
+
+
+@pytest.mark.asyncio
 async def test_share_without_auth_returns_401(client):
     """Calling /share without an access token should return 401."""
     resp = await client.post("/share", params={"text": "hello"})
