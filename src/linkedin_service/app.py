@@ -16,7 +16,11 @@ from robotsix_config import (
     read_versions,
     rollback,
 )
-from robotsix_http.fastapi import create_chat_skill_router, register_exception_handlers
+from robotsix_http.fastapi import (
+    create_chat_skill_router,
+    create_correlation_id_middleware,
+    register_exception_handlers,
+)
 
 from . import auth
 from .config import Settings, config_schema_json, settings
@@ -33,6 +37,11 @@ app = FastAPI(
 # the ``HTTPException``s raised throughout this module) is rendered into the
 # canonical ``{"error": {"code", "detail"}}`` envelope.
 register_exception_handlers(app)
+
+# Propagate/echo the fleet-standard ``X-Request-ID`` header so request-scoped
+# logs can be correlated via a propagated request id. Uses the shared
+# defaults: ``header_name="X-Request-ID"`` and ``context_field="correlation_id"``.
+create_correlation_id_middleware(app)
 
 
 # ---------------------------------------------------------------------------
